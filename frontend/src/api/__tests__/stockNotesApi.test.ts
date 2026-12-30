@@ -61,6 +61,14 @@ describe('toRow', () => {
     expect(toRow({ bucket: null, themeName: '半導体' }, NOW)).toEqual({ bucket: null, theme_name: null })
   })
 
+  it('テーマ名だけの更新でも bucket = theme を一緒に送る（upsert の挿入候補が CHECK 制約を満たすため）', () => {
+    expect(toRow({ themeName: '脱炭素・物流DX' }, NOW)).toEqual({ theme_name: '脱炭素・物流DX', bucket: 'theme' })
+  })
+
+  it('テーマ名を消すだけなら bucket は送らない', () => {
+    expect(toRow({ themeName: '' }, NOW)).toEqual({ theme_name: null })
+  })
+
   it('テーマ枠とテーマ名を同時に設定できる', () => {
     expect(toRow({ bucket: 'theme', themeName: '半導体' }, NOW)).toEqual({ bucket: 'theme', theme_name: '半導体' })
   })
