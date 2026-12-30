@@ -22,8 +22,26 @@ export interface EnrichedHolding {
   totalProfitLossPct: string
   totalValuation: string
   memo: string | null
+  /** 方針。'cleanup' = 整理対象 */
+  status: StockStatus | null
+  /** 投資枠。null = 未分類 */
+  bucket: InvestmentBucket | null
+  /** テーマ名（bucket = 'theme' のときのみ） */
+  themeName: string | null
   estimatedAnnualDividend: string | null
   dividendMonths: string | null
+}
+
+// stock_notes テーブルの status / bucket 列の値（定義・表示名は lib/stockNotes.ts）
+export type StockStatus = 'cleanup'
+export type InvestmentBucket = 'value' | 'theme' | 'yutai'
+
+/** 銘柄ノートの部分更新。指定したキーだけを更新する（null = 解除） */
+export interface StockNotePatch {
+  memo?: string | null
+  status?: StockStatus | null
+  bucket?: InvestmentBucket | null
+  themeName?: string | null
 }
 
 export interface SectorAllocation {

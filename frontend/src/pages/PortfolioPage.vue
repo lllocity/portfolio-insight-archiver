@@ -76,10 +76,22 @@
         <SectorChart :sectors="store.data.sectors" />
       </div>
 
+      <!-- 投資枠・整理対象の集計（保有銘柄一覧での変更を即時反映） -->
+      <div class="mb-6">
+        <BucketSummary :holdings="store.data.holdings" />
+      </div>
+
       <!-- 保有銘柄テーブル -->
       <div class="mb-6">
         <h2 class="mb-2 text-sm font-semibold text-gray-700">保有銘柄一覧</h2>
-        <HoldingsTable :holdings="store.data.holdings" :sectors="store.data.sectors" />
+        <div v-if="store.noteError" class="mb-2 rounded bg-red-50 p-2 text-xs text-red-700" data-testid="note-error">
+          {{ store.noteError }}
+        </div>
+        <HoldingsTable
+          :holdings="store.data.holdings"
+          :sectors="store.data.sectors"
+          @update-note="store.updateNote"
+        />
       </div>
 
     </template>
@@ -99,6 +111,7 @@ import SummaryCard from '@/components/SummaryCard.vue'
 import TotalReturnPanel from '@/components/TotalReturnPanel.vue'
 import SectorChart from '@/components/SectorChart.vue'
 import HoldingsTable from '@/components/HoldingsTable.vue'
+import BucketSummary from '@/components/BucketSummary.vue'
 
 const store = usePortfolioStore()
 const trStore = useTotalReturnStore()
