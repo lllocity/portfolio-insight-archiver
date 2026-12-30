@@ -29,6 +29,7 @@ function holding(overrides: Partial<EnrichedHolding> = {}): EnrichedHolding {
     themeName: null,
     estimatedAnnualDividend: null,
     dividendMonths: null,
+    accounts: [{ account: 'tokutei', quantity: '100', valuation: '0' }],
     ...overrides,
   }
 }

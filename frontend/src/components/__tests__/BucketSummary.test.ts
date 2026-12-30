@@ -9,6 +9,7 @@ function holding(tickerCode: string, totalValuation: string, bucket: InvestmentB
     weightedAvgPurchasePrice: '0', currentPrice: '0', dailyChange: '0', dailyChangePct: '0',
     totalProfitLoss: '-5000', totalProfitLossPct: '0', totalValuation,
     memo: null, status, bucket, themeName: null, estimatedAnnualDividend: '1000', dividendMonths: null,
+    accounts: [{ account: 'tokutei', quantity: '100', valuation: totalValuation }],
   }
 }
 
@@ -34,4 +35,15 @@ describe('BucketSummary', () => {
     const rows = wrapper.findAll('[data-testid="bucket-row"]')
     expect(rows[rows.length - 1].text()).toContain('未分類')
   })
+
+  it('口座別の割合と NISA 合計を表示する', () => {
+    const h1 = holding('1111', '600000', 'value')
+    const h2 = { ...holding('2222', '400000', 'theme'), accounts: [{ account: 'nisa_growth' as const, quantity: '100', valuation: '400000' }] }
+    const wrapper = mount(BucketSummary, { props: { holdings: [h1, h2] } })
+    const rows = wrapper.findAll('[data-testid="account-row"]')
+    expect(rows.map((r) => r.find('td').text())).toEqual(['特定', 'NISA成長'])
+    expect(rows.map((r) => r.find('[data-testid="account-pct"]').text())).toEqual(['60.0%', '40.0%'])
+    expect(wrapper.find('[data-testid="nisa-pct"]').text()).toBe('40.0%')
+  })
 })
+

@@ -3,11 +3,13 @@
 // DB 側（daily_change_by_snapshot 等）は判定ルールを持たず、この列で絞り込むだけにする。
 import type { HoldingRecord } from './csv-parser.ts'
 import { isStockCode } from './asset-type.ts'
+import type { Account } from './account.ts'
 
 export interface HoldingInsertRow {
   user_id: string
   snapshot_id: number
   ticker_code: string
+  account: Account
   is_stock: boolean
   total_quantity: number
   weighted_avg_purchase_price: number
@@ -24,6 +26,7 @@ export function toHoldingRow(r: HoldingRecord, userId: string, snapshotId: numbe
     user_id: userId,
     snapshot_id: snapshotId,
     ticker_code: r.tickerCode,
+    account: r.account,
     is_stock: isStockCode(r.tickerCode),
     total_quantity: r.totalQuantity,
     weighted_avg_purchase_price: r.weightedAvgPurchasePrice,

@@ -25,6 +25,7 @@ function holding(
     themeName: null,
     estimatedAnnualDividend: opts.dividend ?? null,
     dividendMonths: null,
+    accounts: [{ account: 'tokutei', quantity: '100', valuation: '0' }],
   }
 }
 

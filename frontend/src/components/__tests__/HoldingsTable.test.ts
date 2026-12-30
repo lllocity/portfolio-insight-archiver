@@ -29,6 +29,7 @@ function holding(ticker: string, valuation: string, profitLoss: string, override
     themeName: null,
     estimatedAnnualDividend: null,
     dividendMonths: null,
+    accounts: [{ account: 'tokutei', quantity: '100', valuation: '0' }],
     ...overrides,
   }
 }
@@ -150,4 +151,31 @@ describe('HoldingsTable', () => {
       expect(codes).toEqual(['3333', '4444', '2222', '1111'])
     })
   })
+
+  describe('NISA バッジ', () => {
+    it('すべて NISA なら「NISA」、一部なら「一部NISA」、なしならバッジなし（内訳は title に出す）', () => {
+      const wrapper = mount(HoldingsTable, {
+        props: {
+          holdings: [
+            holding('1111', '300000', '0', { accounts: [{ account: 'nisa_growth', quantity: '100', valuation: '300000' }] }),
+            holding('2222', '200000', '0', {
+              accounts: [
+                { account: 'tokutei', quantity: '2724219', valuation: '150000' },
+                { account: 'nisa_tsumitate', quantity: '224089', valuation: '50000' },
+              ],
+            }),
+            holding('3333', '100000', '0'),
+          ],
+          sectors,
+        },
+      })
+      const rows = wrapper.findAll('[data-testid="holdings-row"]')
+      expect(rows[0].find('[data-testid="nisa-badge"]').text()).toBe('NISA')
+      const partial = rows[1].find('[data-testid="nisa-badge"]')
+      expect(partial.text()).toBe('一部NISA')
+      expect(partial.attributes('title')).toBe('特定 2,724,219 / NISAつみたて 224,089')
+      expect(rows[2].find('[data-testid="nisa-badge"]').exists()).toBe(false)
+    })
+  })
 })
+

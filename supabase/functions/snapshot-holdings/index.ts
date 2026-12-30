@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { aggregateHoldings } from '../_shared/holdings-aggregate.ts'
 
 Deno.serve(async (req) => {
   const corsRes = handleCors(req)
@@ -31,12 +32,15 @@ Deno.serve(async (req) => {
 
     if (!snapshot) return jsonResponse({ error: 'Snapshot not found' }, 404)
 
-    const { data: holdings } = await supabase
+    const { data: holdingRows, error: holdingsError } = await supabase
       .from('holdings')
       .select('*')
       .eq('snapshot_id', (snapshot as any).id)
+    if (holdingsError) throw holdingsError
+    // 銘柄×口座の行を銘柄ごとに合算（010）
+    const holdings = aggregateHoldings((holdingRows as any[]) ?? [])
 
-    const tickerCodes = ((holdings as any[]) ?? []).map((h) => h.ticker_code)
+    const tickerCodes = holdings.map((h) => h.ticker_code)
     const { data: metaList } = await supabase
       .from('stock_meta_cache')
       .select('*')
@@ -44,7 +48,7 @@ Deno.serve(async (req) => {
 
     const metaMap = Object.fromEntries(((metaList as any[]) ?? []).map((m) => [m.ticker_code, m]))
 
-    const result = ((holdings as any[]) ?? []).map((h) => {
+    const result = holdings.map((h) => {
       const meta = metaMap[h.ticker_code]
       return {
         tickerCode: h.ticker_code,

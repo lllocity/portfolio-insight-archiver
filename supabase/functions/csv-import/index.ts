@@ -42,6 +42,9 @@ Deno.serve(async (req) => {
     const snapshotDate = snapshotDateStr ??
       new Date().toLocaleString('sv', { timeZone: 'Asia/Tokyo' }).slice(0, 10)
 
+    // records は「銘柄×口座」。銘柄数は口座をまたいで1銘柄と数える
+    const tickerCodes = [...new Set(records.map((r) => r.tickerCode))]
+
     const totalValuation = records.reduce((s, r) => s + r.totalValuation, 0)
     const totalProfitLoss = records.reduce((s, r) => s + r.totalProfitLoss, 0)
     const totalCost = totalValuation - totalProfitLoss
@@ -58,7 +61,7 @@ Deno.serve(async (req) => {
           total_valuation: Math.round(totalValuation),
           total_profit_loss: Math.round(totalProfitLoss),
           total_profit_loss_pct: totalProfitLossPct,
-          holding_count: records.length,
+          holding_count: tickerCodes.length,
           cash_balance: cashBalance,
         },
         { onConflict: 'user_id,snapshot_date' },
@@ -80,7 +83,6 @@ Deno.serve(async (req) => {
       { onConflict: 'user_id,key' },
     )
 
-    const tickerCodes = records.map((r) => r.tickerCode)
     await fetchAndCacheJQuantsMetadata(tickerCodes, supabase).catch((e) =>
       console.warn('J-Quants fetch failed:', e)
     )
@@ -88,7 +90,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       success: true,
       snapshotDate,
-      importedCount: records.length,
+      importedCount: tickerCodes.length,
       warnings: null,
     })
   } catch (e) {

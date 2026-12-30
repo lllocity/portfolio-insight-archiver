@@ -48,6 +48,7 @@ function makePortfolioData(totalValuation: string, cashBalance: string, annualDi
         themeName: null,
         estimatedAnnualDividend: annualDividend,
         dividendMonths: annualDividend ? '3,9' : null,
+        accounts: [{ account: 'tokutei', quantity: '100', valuation: totalValuation }],
       },
     ],
     sectors: [],

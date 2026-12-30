@@ -66,7 +66,18 @@
           data-testid="holdings-row"
           :class="h.status === 'cleanup' ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-gray-50'"
         >
-          <td class="w-32 break-all px-3 py-2 font-mono font-medium">{{ h.tickerCode }}</td>
+          <td class="w-32 break-all px-3 py-2">
+            <span class="font-mono font-medium">{{ h.tickerCode }}</span>
+            <span
+              v-if="nisaStatus(h.accounts)"
+              class="ml-1 inline-block whitespace-nowrap rounded px-1 py-px align-middle text-[10px] font-semibold"
+              :class="nisaStatus(h.accounts) === 'all'
+                ? 'bg-emerald-600 text-white'
+                : 'border border-emerald-600 text-emerald-700'"
+              :title="describeAccounts(h.accounts)"
+              data-testid="nisa-badge"
+            >{{ nisaStatus(h.accounts) === 'all' ? 'NISA' : '一部NISA' }}</span>
+          </td>
           <td class="px-3 py-2 text-gray-700">
             <a
               v-if="h.companyName && /^\d{3}[0-9A-Z]$/.test(h.tickerCode)"
@@ -188,6 +199,7 @@ import {
   MEMO_MAX_LENGTH,
   THEME_NAME_MAX_LENGTH,
 } from '@/lib/stockNotes'
+import { nisaStatus, describeAccounts } from '@/lib/account'
 import type { EnrichedHolding, InvestmentBucket, SectorAllocation, StockNotePatch } from '@/types/portfolio'
 
 const props = defineProps<{ holdings: EnrichedHolding[]; sectors: SectorAllocation[] }>()

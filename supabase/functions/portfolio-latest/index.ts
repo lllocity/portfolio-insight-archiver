@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { aggregateHoldings } from '../_shared/holdings-aggregate.ts'
 import { STOCK_NOTE_COLUMNS, type StockNoteRow } from '../_shared/stock-notes.ts'
 
 Deno.serve(async (req) => {
@@ -35,12 +36,15 @@ Deno.serve(async (req) => {
       })
     }
 
-    const { data: holdings } = await supabase
+    const { data: holdingRows, error: holdingsError } = await supabase
       .from('holdings')
       .select('*')
       .eq('snapshot_id', (snapshot as any).id)
+    if (holdingsError) throw holdingsError
+    // 銘柄×口座の行を銘柄ごとに合算（010）
+    const holdings = aggregateHoldings((holdingRows as any[]) ?? [])
 
-    const tickerCodes = ((holdings as any[]) ?? []).map((h) => h.ticker_code)
+    const tickerCodes = holdings.map((h) => h.ticker_code)
 
     const [{ data: metaList }, { data: noteList, error: noteError }] = await Promise.all([
       supabase.from('stock_meta_cache').select('*').in('ticker_code', tickerCodes),
@@ -52,10 +56,10 @@ Deno.serve(async (req) => {
     const metaMap = Object.fromEntries(((metaList as any[]) ?? []).map((m) => [m.ticker_code, m]))
     const noteMap = new Map(((noteList as StockNoteRow[] | null) ?? []).map((n) => [n.ticker_code, n]))
 
-    const enriched = ((holdings as any[]) ?? []).map((h) => {
+    const enriched = holdings.map((h) => {
       const meta = metaMap[h.ticker_code]
       const annualDividend = meta?.annual_dividend_per_share != null
-        ? parseFloat(meta.annual_dividend_per_share) * parseFloat(h.total_quantity)
+        ? parseFloat(meta.annual_dividend_per_share) * h.total_quantity
         : null
       return {
         tickerCode: h.ticker_code,
@@ -75,6 +79,11 @@ Deno.serve(async (req) => {
         themeName: noteMap.get(h.ticker_code)?.theme_name ?? null,
         estimatedAnnualDividend: annualDividend != null ? String(annualDividend) : null,
         dividendMonths: meta?.dividend_months ?? null,
+        accounts: h.accounts.map((a) => ({
+          account: a.account,
+          quantity: String(a.quantity),
+          valuation: String(a.valuation),
+        })),
       }
     })
 

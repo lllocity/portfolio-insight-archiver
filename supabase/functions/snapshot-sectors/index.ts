@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { aggregateHoldings } from '../_shared/holdings-aggregate.ts'
 
 Deno.serve(async (req) => {
   const corsRes = handleCors(req)
@@ -31,12 +32,15 @@ Deno.serve(async (req) => {
 
     if (!snapshot) return jsonResponse({ error: 'Snapshot not found' }, 404)
 
-    const { data: holdings } = await supabase
+    const { data: holdingRows, error: holdingsError } = await supabase
       .from('holdings')
-      .select('ticker_code, total_valuation, total_profit_loss')
+      .select('ticker_code, account, total_valuation, total_profit_loss')
       .eq('snapshot_id', (snapshot as any).id)
+    if (holdingsError) throw holdingsError
+    // 銘柄×口座の行を銘柄ごとに合算（010）。セクターの銘柄数を口座分だけ二重に数えないため
+    const holdings = aggregateHoldings((holdingRows as any[]) ?? [])
 
-    const tickerCodes = ((holdings as any[]) ?? []).map((h) => h.ticker_code)
+    const tickerCodes = holdings.map((h) => h.ticker_code)
     const { data: metaList } = await supabase
       .from('stock_meta_cache')
       .select('ticker_code, sector33_name')
@@ -47,10 +51,10 @@ Deno.serve(async (req) => {
     )
 
     const sectorMap = new Map<string, { valuation: number; count: number; profitLoss: number }>()
-    for (const h of (holdings as any[]) ?? []) {
+    for (const h of holdings) {
       const sector = metaMap[h.ticker_code] ?? (/^\d{3}[0-9A-Z]$/.test(h.ticker_code) ? '不明' : '投資信託')
-      const val = parseFloat(h.total_valuation)
-      const pl = parseFloat(h.total_profit_loss ?? '0')
+      const val = h.total_valuation
+      const pl = h.total_profit_loss
       const existing = sectorMap.get(sector) ?? { valuation: 0, count: 0, profitLoss: 0 }
       sectorMap.set(sector, { valuation: existing.valuation + val, count: existing.count + 1, profitLoss: existing.profitLoss + pl })
     }

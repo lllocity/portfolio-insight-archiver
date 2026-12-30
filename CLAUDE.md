@@ -35,6 +35,7 @@ SBI証券のCSVデータをインポートし、ポートフォリオの推移�
 ## データ設計方針
 - `user_id UUID` をユーザー固有データのテーブルに付与（snapshots, holdings, stock_notes, settings）
 - `stock_notes` はユーザー×銘柄ごとに1行で、自由記述メモ（`content`）・方針（`status`: `'cleanup'` = 整理対象）・投資枠（`bucket`: `value`/`theme`/`yutai`、テーマ名は `theme_name`）を持つ。`status` と `bucket` は独立。値と表示名の定義は `frontend/src/lib/stockNotes.ts`・`supabase/functions/_shared/stock-notes.ts` の2箇所（値を増やすときは両方と CHECK 制約を揃える。`009` 参照）
+- `holdings` は CSV と同じ「銘柄×口座」の粒度で保存する（`account`: `tokutei`/`ippan`/`nisa_growth`/`nisa_tsumitate`、NULL = 010 より前の口座不明データ）。同じ銘柄が複数行あり得るため、**銘柄単位で扱うときは必ず `supabase/functions/_shared/holdings-aggregate.ts` の `aggregateHoldings` を通す**（行のまま銘柄コードで Map 化すると口座分が上書き・二重計上される）。口座の値と表示名の定義は `supabase/functions/_shared/account.ts`・`frontend/src/lib/account.ts` の2箇所（値を増やすときは両方と CHECK 制約を揃える。`010` 参照）
 - `stock_meta_cache` は市場データキャッシュのため全ユーザー共有（user_id なし）
 - DBマイグレーションは `supabase/migrations/` で管理
 - **マイグレーションの適用は SQL の直接実行で行う**（`npx supabase db query --linked -f supabase/migrations/NNN_xxx.sql`）。リモートのマイグレーション履歴は空のため、`supabase db push` は 001 から再実行しようとして壊れる。使用禁止
