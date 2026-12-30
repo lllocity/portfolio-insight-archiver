@@ -33,7 +33,8 @@ SBI証券のCSVデータをインポートし、ポートフォリオの推移�
    - **認証フロー**: 未認証ユーザーがデータにアクセスできる経路がないか
 
 ## データ設計方針
-- `user_id UUID` をユーザー固有データのテーブルに付与（snapshots, holdings, stock_memo, settings）
+- `user_id UUID` をユーザー固有データのテーブルに付与（snapshots, holdings, stock_notes, settings）
+- `stock_notes` はユーザー×銘柄ごとに1行で、自由記述メモ（`content`）・方針（`status`: `'cleanup'` = 整理対象）・投資枠（`bucket`: `value`/`theme`/`yutai`、テーマ名は `theme_name`）を持つ。`status` と `bucket` は独立。値と表示名の定義は `frontend/src/lib/stockNotes.ts`・`supabase/functions/_shared/stock-notes.ts` の2箇所（値を増やすときは両方と CHECK 制約を揃える。`009` 参照）
 - `stock_meta_cache` は市場データキャッシュのため全ユーザー共有（user_id なし）
 - DBマイグレーションは `supabase/migrations/` で管理
 - **マイグレーションの適用は SQL の直接実行で行う**（`npx supabase db query --linked -f supabase/migrations/NNN_xxx.sql`）。リモートのマイグレーション履歴は空のため、`supabase db push` は 001 から再実行しようとして壊れる。使用禁止

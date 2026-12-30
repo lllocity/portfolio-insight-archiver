@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { STOCK_NOTE_COLUMNS, type StockNoteRow } from '../_shared/stock-notes.ts'
 
 Deno.serve(async (req) => {
   const corsRes = handleCors(req)
@@ -41,13 +42,15 @@ Deno.serve(async (req) => {
 
     const tickerCodes = ((holdings as any[]) ?? []).map((h) => h.ticker_code)
 
-    const [{ data: metaList }, { data: memoList }] = await Promise.all([
+    const [{ data: metaList }, { data: noteList, error: noteError }] = await Promise.all([
       supabase.from('stock_meta_cache').select('*').in('ticker_code', tickerCodes),
-      supabase.from('stock_memo').select('*').eq('user_id', user.id).in('ticker_code', tickerCodes),
+      supabase.from('stock_notes').select(STOCK_NOTE_COLUMNS).eq('user_id', user.id).in('ticker_code', tickerCodes),
     ])
+    // ノートは保存・編集の起点になるため、取得失敗を「ノートなし」として表示すると誤って上書きされ得る。エラーにする
+    if (noteError) throw new Error(`stock_notes: ${noteError.message}`)
 
     const metaMap = Object.fromEntries(((metaList as any[]) ?? []).map((m) => [m.ticker_code, m]))
-    const memoMap = Object.fromEntries(((memoList as any[]) ?? []).map((m) => [m.ticker_code, m.content]))
+    const noteMap = new Map(((noteList as StockNoteRow[] | null) ?? []).map((n) => [n.ticker_code, n]))
 
     const enriched = ((holdings as any[]) ?? []).map((h) => {
       const meta = metaMap[h.ticker_code]
@@ -66,7 +69,10 @@ Deno.serve(async (req) => {
         totalProfitLoss: String(h.total_profit_loss),
         totalProfitLossPct: String(h.total_profit_loss_pct),
         totalValuation: String(h.total_valuation),
-        memo: memoMap[h.ticker_code] ?? null,
+        memo: noteMap.get(h.ticker_code)?.content ?? null,
+        status: noteMap.get(h.ticker_code)?.status ?? null,
+        bucket: noteMap.get(h.ticker_code)?.bucket ?? null,
+        themeName: noteMap.get(h.ticker_code)?.theme_name ?? null,
         estimatedAnnualDividend: annualDividend != null ? String(annualDividend) : null,
         dividendMonths: meta?.dividend_months ?? null,
       }
