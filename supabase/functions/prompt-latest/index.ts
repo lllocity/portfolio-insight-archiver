@@ -128,12 +128,12 @@ Deno.serve(async (req) => {
     }
     sb += `| 保有銘柄数 | ${latest.holding_count}銘柄 |\n`
     sb += `| セクター数 | ${sectorMap.size}業種 |\n`
-    // 分母 = 総資産 − 投資信託評価額（投信は配当データを持たず分子に入らないため分母からも除く）
-    const yieldBase = totalAssets - fundValuation
+    // 分母 = 個別株の評価額（分子の配当は個別株のみのため、現金・投資信託は分母に入れない）
+    const yieldBase = totalValuation - fundValuation
     if (totalDividend > 0) {
       sb += `| 年間配当合計（予想） | ¥${JPY.format(Math.round(totalDividend))} |\n`
       if (yieldBase > 0) {
-        sb += `| 配当利回り（予想・投信除く） | ${(totalDividend / yieldBase * 100).toFixed(2)}% |\n`
+        sb += `| 配当利回り（予想・個別株） | ${(totalDividend / yieldBase * 100).toFixed(2)}% |\n`
       }
     }
     sb += '\n'
