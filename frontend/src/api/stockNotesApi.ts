@@ -6,8 +6,10 @@ import type { StockNotePatch } from '@/types/portfolio'
 //
 // 更新の流れ:
 //   - 値を1つでも設定する更新 → upsert（行がなければ作る。送った列だけが更新される）
-//   - 解除だけの更新 → update（行は作らない）のあと、すべて空になった行を削除
-//     削除は「全列が NULL の行」に条件を付けて行うため、画面側で現在値を読んで判断する必要がない
+//   - 解除だけの更新 → この解除で空になる行を先に削除し、残った行を update（行は作らない）
+
+// いずれかに値があれば行を持つ列（CHECK 制約 stock_notes_not_empty）
+const NOT_EMPTY_COLUMNS = ['content', 'status', 'bucket'] as const
 
 type Row = {
   content?: string | null
@@ -68,20 +70,24 @@ export async function updateStockNote(tickerCode: string, patch: StockNotePatch)
     return
   }
 
+  // 解除だけの更新。この解除で空になる行は UPDATE すると stock_notes_not_empty に違反するため、
+  // 先に「解除する列以外がすべて NULL の行」を削除し、残った行（他に値がある行）だけを UPDATE する。
+  // どちらも条件付きの1文なので、画面側で現在値を読んで判断する必要はない。
+  let deleteQuery = supabase
+    .from('stock_notes')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('ticker_code', tickerCode)
+  for (const col of NOT_EMPTY_COLUMNS) {
+    if (!(col in row)) deleteQuery = deleteQuery.is(col, null)
+  }
+  const { error: deleteError } = await deleteQuery
+  if (deleteError) throw new Error('保存に失敗しました')
+
   const { error: updateError } = await supabase
     .from('stock_notes')
     .update({ ...row, updated_at: now })
     .eq('user_id', user.id)
     .eq('ticker_code', tickerCode)
   if (updateError) throw new Error('保存に失敗しました')
-
-  const { error: deleteError } = await supabase
-    .from('stock_notes')
-    .delete()
-    .eq('user_id', user.id)
-    .eq('ticker_code', tickerCode)
-    .is('content', null)
-    .is('status', null)
-    .is('bucket', null)
-  if (deleteError) throw new Error('保存に失敗しました')
 }

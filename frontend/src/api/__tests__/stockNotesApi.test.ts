@@ -84,14 +84,34 @@ describe('updateStockNote', () => {
     expect(opts).toEqual({ onConflict: 'user_id,ticker_code' })
   })
 
-  it('解除だけの更新は update のあと、全列が空の行だけを削除する', async () => {
+  it('解除だけの更新は、先に「解除する列以外がすべて空の行」を削除してから update する', async () => {
     await updateStockNote('7203', { memo: '' })
     expect(methods()).toEqual([
+      'from', 'delete', 'eq', 'eq', 'is', 'is',
       'from', 'update', 'eq', 'eq',
-      'from', 'delete', 'eq', 'eq', 'is', 'is', 'is',
     ])
+    expect(argsOf('eq')).toEqual([
+      ['user_id', 'u1'], ['ticker_code', '7203'],
+      ['user_id', 'u1'], ['ticker_code', '7203'],
+    ])
+    // 解除する content は条件に含めない（空になる行 = status も bucket も空の行）
+    expect(argsOf('is')).toEqual([['status', null], ['bucket', null]])
     expect((argsOf('update')[0][0] as Record<string, unknown>).content).toBeNull()
-    expect(argsOf('eq').slice(2)).toEqual([['user_id', 'u1'], ['ticker_code', '7203']])
+  })
+
+  it('枠を未分類にするときは、メモも整理対象もない行を削除する（テーマ名は条件に関係しない）', async () => {
+    await updateStockNote('7203', { bucket: null })
+    expect(argsOf('is')).toEqual([['content', null], ['status', null]])
+    expect(argsOf('update')[0][0]).toMatchObject({ bucket: null, theme_name: null })
+  })
+
+  it('整理対象を外すときは、メモも枠もない行を削除する', async () => {
+    await updateStockNote('7203', { status: null })
+    expect(argsOf('is')).toEqual([['content', null], ['bucket', null]])
+  })
+
+  it('テーマ名を消すだけなら、メモ・整理対象・枠がすべて空の行だけが削除対象（実質なし）', async () => {
+    await updateStockNote('7203', { themeName: '' })
     expect(argsOf('is')).toEqual([['content', null], ['status', null], ['bucket', null]])
   })
 
