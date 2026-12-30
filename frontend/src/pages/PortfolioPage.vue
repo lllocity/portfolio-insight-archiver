@@ -149,16 +149,15 @@ const totalAnnualDividend = computed<string | null>(() => {
   return total > 0 ? total.toString() : null
 })
 
-// 分母 = 総資産 − 投資信託評価額（投信は配当データを持たず分子に入らないため分母からも除く）
+// 分母 = 個別株の評価額（分子の配当は個別株のみのため、現金・投資信託は分母に入れない）
 const dividendYield = computed<string | null>(() => {
   if (!store.data || totalAnnualDividend.value === null) return null
-  const fundValuation = store.data.holdings
-    .filter(h => !isStockCode(h.tickerCode))
+  const stockValuation = store.data.holdings
+    .filter(h => isStockCode(h.tickerCode))
     .reduce((s, h) => s + parseFloat(h.totalValuation), 0)
-  const base = parseFloat(totalAssets.value) - fundValuation
-  if (base <= 0) return null
-  const pct = (parseFloat(totalAnnualDividend.value) / base * 100).toFixed(2)
-  return `配当利回り（投信除く） ${pct}%`
+  if (stockValuation <= 0) return null
+  const pct = (parseFloat(totalAnnualDividend.value) / stockValuation * 100).toFixed(2)
+  return `配当利回り（個別株） ${pct}%`
 })
 
 async function onImported() {

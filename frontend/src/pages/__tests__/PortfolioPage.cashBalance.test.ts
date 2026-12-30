@@ -91,10 +91,10 @@ describe('PortfolioPage - cashBalance', () => {
     expect(cards[0].text()).toContain('¥3,000,000')
   })
 
-  it('配当利回りは総資産（株式+現金）を分母にする', async () => {
+  it('配当利回りの分母に現金を含めない', async () => {
     const { usePortfolioStore } = await import('@/stores/portfolioStore')
-    // 株式 2,000,000 + 現金 2,000,000 = 総資産 4,000,000
-    // 年間配当 100,000 → 利回り 2.50%
+    // 株式 2,000,000（現金 2,000,000 は分母に入れない）
+    // 年間配当 100,000 → 利回り 5.00%
     vi.mocked(usePortfolioStore).mockReturnValue({
       data: makePortfolioData('2000000', '2000000', '100000'),
       loading: false,
@@ -104,13 +104,13 @@ describe('PortfolioPage - cashBalance', () => {
     } as never)
 
     const wrapper = mount(PortfolioPage, { global: { stubs: { CsvImportForm: true, SectorChart: true, HoldingsTable: true } } })
-    expect(wrapper.text()).toContain('2.50%')
+    expect(wrapper.text()).toContain('配当利回り（個別株） 5.00%')
   })
 
-  it('配当利回りの分母から投資信託の評価額を除く', async () => {
+  it('配当利回りの分母に投資信託・現金を含めない', async () => {
     const { usePortfolioStore } = await import('@/stores/portfolioStore')
-    // 株式 2,000,000 + 投信 1,000,000 + 現金 1,000,000 = 総資産 4,000,000
-    // 分母 = 4,000,000 − 投信 1,000,000 = 3,000,000、年間配当 60,000 → 利回り 2.00%
+    // 株式 2,000,000 + 投信 1,000,000 + 現金 1,000,000
+    // 分母 = 個別株 2,000,000 のみ、年間配当 60,000 → 利回り 3.00%
     const data = makePortfolioData('3000000', '1000000', '60000')
     data.holdings[0].totalValuation = '2000000'
     data.holdings.push({
@@ -131,6 +131,6 @@ describe('PortfolioPage - cashBalance', () => {
     } as never)
 
     const wrapper = mount(PortfolioPage, { global: { stubs: { CsvImportForm: true, SectorChart: true, HoldingsTable: true } } })
-    expect(wrapper.text()).toContain('配当利回り（投信除く） 2.00%')
+    expect(wrapper.text()).toContain('配当利回り（個別株） 3.00%')
   })
 })
