@@ -106,16 +106,29 @@
           <td class="px-3 py-2 text-xs text-gray-500">{{ f.formatDividendMonths(h.dividendMonths) }}</td>
           <td class="whitespace-nowrap px-3 py-2">
             <div class="flex flex-col gap-1">
-              <select
-                :value="h.bucket ?? ''"
-                class="rounded border border-gray-200 bg-white px-1 py-0.5 text-xs focus:border-blue-400 focus:outline-none"
-                :aria-label="`${h.tickerCode} の投資枠`"
-                data-testid="bucket-select"
-                @change="onBucketChange(h, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">{{ UNCLASSIFIED_LABEL }}</option>
-                <option v-for="b in BUCKETS" :key="b" :value="b">{{ BUCKET_LABELS[b] }}</option>
-              </select>
+              <!-- 標準の select をバッジ風に見せる（開いたメニューは標準のまま） -->
+              <div class="relative w-fit">
+                <select
+                  :value="h.bucket ?? ''"
+                  class="cursor-pointer appearance-none rounded-full border py-0.5 pl-2.5 pr-6 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-300"
+                  :class="bucketBadgeClass(h.bucket)"
+                  :aria-label="`${h.tickerCode} の投資枠`"
+                  data-testid="bucket-select"
+                  @change="onBucketChange(h, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option value="">{{ UNCLASSIFIED_LABEL }}</option>
+                  <option v-for="b in BUCKETS" :key="b" :value="b">{{ BUCKET_LABELS[b] }}</option>
+                </select>
+                <svg
+                  class="pointer-events-none absolute right-2 top-1/2 h-2.5 w-2.5 -translate-y-1/2 opacity-60"
+                  :class="bucketTextClass(h.bucket)"
+                  viewBox="0 0 10 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                ><path d="M1 1l4 4 4-4" /></svg>
+              </div>
               <template v-if="h.bucket === 'theme'">
                 <input
                   v-if="isEditing(h.tickerCode, 'themeName')"
@@ -200,6 +213,7 @@ import {
   THEME_NAME_MAX_LENGTH,
 } from '@/lib/stockNotes'
 import { nisaStatus, describeAccounts } from '@/lib/account'
+import { bucketBadgeClass, bucketTextClass } from '@/lib/bucketColors'
 import type { EnrichedHolding, InvestmentBucket, SectorAllocation, StockNotePatch } from '@/types/portfolio'
 
 const props = defineProps<{ holdings: EnrichedHolding[]; sectors: SectorAllocation[] }>()

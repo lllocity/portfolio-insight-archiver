@@ -21,7 +21,7 @@
           <td class="py-1.5 pr-3">
             <div class="flex items-center gap-2">
               <div class="flex h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
-                <div :class="barColor(row.bucket)" :style="{ width: `${widthPct(row.valuation - row.cleanupValuation)}%` }" />
+                <div :class="bucketBarClass(row.bucket)" :style="{ width: `${widthPct(row.valuation - row.cleanupValuation)}%` }" />
                 <div class="bg-amber-400" :style="{ width: `${widthPct(row.cleanupValuation)}%` }" />
               </div>
               <span class="w-14 text-right text-xs font-medium tabular-nums text-gray-700" data-testid="bucket-pct">{{ row.pct.toFixed(1) }}%</span>
@@ -92,7 +92,8 @@ import { computed } from 'vue'
 import { useFormatters } from '@/composables/useFormatters'
 import { summarizeBuckets } from '@/lib/stockNotes'
 import { summarizeAccounts } from '@/lib/account'
-import type { Account, EnrichedHolding, InvestmentBucket } from '@/types/portfolio'
+import { bucketBarClass } from '@/lib/bucketColors'
+import type { Account, EnrichedHolding } from '@/types/portfolio'
 
 const props = defineProps<{ holdings: EnrichedHolding[] }>()
 const f = useFormatters()
@@ -104,15 +105,6 @@ const accounts = computed(() => summarizeAccounts(props.holdings))
 function widthPct(valuation: number): number {
   const total = summary.value.totalValuation
   return total > 0 ? (valuation / total) * 100 : 0
-}
-
-function barColor(bucket: InvestmentBucket | null): string {
-  switch (bucket) {
-    case 'value': return 'bg-blue-500'
-    case 'theme': return 'bg-violet-500'
-    case 'yutai': return 'bg-rose-400'
-    default: return 'bg-gray-300'
-  }
 }
 
 function accountBarColor(account: Account | null): string {

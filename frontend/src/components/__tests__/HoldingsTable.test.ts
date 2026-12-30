@@ -99,6 +99,23 @@ describe('HoldingsTable', () => {
       expect(emitted(wrapper)).toEqual([['7203', { bucket: 'theme' }], ['7203', { bucket: null }]])
     })
 
+    it('投資枠バッジは枠ごとに色分けし、未分類は点線枠', () => {
+      const wrapper = mount(HoldingsTable, {
+        props: {
+          holdings: [
+            holding('7203', '300000', '0', { bucket: 'value' }),
+            holding('6758', '200000', '0', { bucket: 'yutai' }),
+            holding('9984', '100000', '0'),
+          ],
+          sectors,
+        },
+      })
+      const selects = wrapper.findAll('[data-testid="bucket-select"]')
+      expect(selects[0].classes()).toContain('bg-blue-50')
+      expect(selects[1].classes()).toContain('bg-rose-50')
+      expect(selects[2].classes()).toContain('border-dashed')
+    })
+
     it('テーマ名はテーマ枠のときだけ表示・編集できる', async () => {
       const wrapper = mount(HoldingsTable, {
         props: {
