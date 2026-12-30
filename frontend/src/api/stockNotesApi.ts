@@ -38,7 +38,14 @@ export function toRow(patch: StockNotePatch, now: string): Row {
     if (patch.bucket !== 'theme') row.theme_name = null
   }
   const themeName = normalizeText(patch.themeName)
-  if (themeName !== undefined && row.theme_name === undefined) row.theme_name = themeName
+  if (themeName !== undefined && row.theme_name === undefined) {
+    row.theme_name = themeName
+    // テーマ名を設定するときは bucket = 'theme' も必ず送る。
+    // upsert（INSERT ... ON CONFLICT DO UPDATE）は既存行を更新する場合でも、挿入候補の行に対して
+    // CHECK 制約を先に評価する。テーマ名だけの挿入候補は bucket が NULL になり
+    // stock_notes_theme_name_check に違反するため、既存行の更新でも失敗する。
+    if (themeName !== null) row.bucket = 'theme'
+  }
   return row
 }
 
