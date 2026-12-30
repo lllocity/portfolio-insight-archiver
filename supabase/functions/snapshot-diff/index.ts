@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { aggregateHoldings } from '../_shared/holdings-aggregate.ts'
 
 Deno.serve(async (req) => {
   const corsRes = handleCors(req)
@@ -29,13 +30,19 @@ Deno.serve(async (req) => {
 
     if (!fromSnap || !toSnap) return jsonResponse({ error: 'Snapshot not found' }, 404)
 
-    const [{ data: fromHoldings }, { data: toHoldings }] = await Promise.all([
-      supabase.from('holdings').select('ticker_code, total_quantity').eq('snapshot_id', (fromSnap as any).id),
-      supabase.from('holdings').select('ticker_code, total_quantity').eq('snapshot_id', (toSnap as any).id),
+    const [{ data: fromHoldings, error: fromError }, { data: toHoldings, error: toError }] = await Promise.all([
+      supabase.from('holdings').select('ticker_code, account, total_quantity').eq('snapshot_id', (fromSnap as any).id),
+      supabase.from('holdings').select('ticker_code, account, total_quantity').eq('snapshot_id', (toSnap as any).id),
     ])
+    if (fromError) throw fromError
+    if (toError) throw toError
 
-    const fromMap = Object.fromEntries(((fromHoldings as any[]) ?? []).map((h) => [h.ticker_code, h.total_quantity]))
-    const toMap = Object.fromEntries(((toHoldings as any[]) ?? []).map((h) => [h.ticker_code, h.total_quantity]))
+    // 銘柄×口座の行を銘柄ごとに合算してから比較する（010）。
+    // 口座不明の過去データと口座別の新データの比較でも、銘柄の合計数量で比べるため差分は正しい
+    const toQuantityMap = (rows: any[] | null) =>
+      Object.fromEntries(aggregateHoldings(rows ?? []).map((h) => [h.ticker_code, h.total_quantity]))
+    const fromMap = toQuantityMap(fromHoldings as any[])
+    const toMap = toQuantityMap(toHoldings as any[])
 
     const added = Object.keys(toMap).filter((c) => !fromMap[c])
     const removed = Object.keys(fromMap).filter((c) => !toMap[c])

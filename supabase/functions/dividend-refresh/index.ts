@@ -128,8 +128,8 @@ Deno.serve(async (req) => {
       .select('ticker_code')
       .eq('snapshot_id', (snapshot as any).id)
 
-    const stockCodes = ((holdings as any[]) ?? [])
-      .map((h) => h.ticker_code)
+    // holdings は「銘柄×口座」の行のため、同じ銘柄が複数行あり得る（010）
+    const stockCodes = [...new Set(((holdings as any[]) ?? []).map((h) => h.ticker_code as string))]
       .filter((c) => /^\d{3}[0-9A-Z]$/.test(c))
 
     let updated = 0

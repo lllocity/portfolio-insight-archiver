@@ -5,6 +5,7 @@ import type { HoldingRecord } from '../../../supabase/functions/_shared/csv-pars
 function record(tickerCode: string): HoldingRecord {
   return {
     tickerCode,
+    account: 'tokutei',
     totalQuantity: 100,
     weightedAvgPurchasePrice: 2500.1234,
     currentPrice: 2800,
@@ -31,6 +32,7 @@ describe('toHoldingRow', () => {
       user_id: 'u1',
       snapshot_id: 10,
       ticker_code: '7203',
+      account: 'tokutei',
       is_stock: true,
       total_quantity: 100,
       weighted_avg_purchase_price: 2500.1234,
@@ -42,4 +44,9 @@ describe('toHoldingRow', () => {
       total_valuation: 280000,
     })
   })
+
+  it('口座を保存する', () => {
+    expect(toHoldingRow({ ...record('7203'), account: 'nisa_growth' }, 'u1', 1).account).toBe('nisa_growth')
+  })
 })
+

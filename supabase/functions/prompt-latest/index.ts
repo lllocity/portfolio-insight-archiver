@@ -1,6 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { handleCors, jsonResponse } from '../_shared/cors.ts'
+import { aggregateHoldings } from '../_shared/holdings-aggregate.ts'
+import { formatAccounts } from '../_shared/account.ts'
 import { isStockCode } from '../_shared/asset-type.ts'
 import {
   BUCKETS,
@@ -53,18 +55,21 @@ Deno.serve(async (req) => {
     const latest = (snapshots as any[])[0]
     const previous = (snapshots as any[])[1] ?? null
 
-    const { data: holdings } = await supabase
+    const { data: holdingRows, error: holdingsError } = await supabase
       .from('holdings')
       .select('*')
       .eq('snapshot_id', latest.id)
+    if (holdingsError) throw holdingsError
+    // 銘柄×口座の行を銘柄ごとに合算（010）
+    const holdings = aggregateHoldings((holdingRows as any[]) ?? [])
 
-    const tickerCodes = ((holdings as any[]) ?? []).map((h) => h.ticker_code)
+    const tickerCodes = holdings.map((h) => h.ticker_code)
 
     const [{ data: metaList }, { data: noteList, error: noteError }, { data: prevHoldings }] = await Promise.all([
       supabase.from('stock_meta_cache').select('*').in('ticker_code', tickerCodes),
       supabase.from('stock_notes').select(STOCK_NOTE_COLUMNS).eq('user_id', user.id).in('ticker_code', tickerCodes),
       previous
-        ? supabase.from('holdings').select('ticker_code, total_quantity, total_valuation, total_profit_loss_pct').eq('snapshot_id', previous.id)
+        ? supabase.from('holdings').select('*').eq('snapshot_id', previous.id)
         : Promise.resolve({ data: [] }),
     ])
 
@@ -72,7 +77,7 @@ Deno.serve(async (req) => {
     // 整理対象・投資枠を欠いたまま「なし」としてプロンプトを作ると誤った分析依頼になるため、エラーにする
     if (noteError) throw new Error(`stock_notes: ${noteError.message}`)
     const noteMap = new Map(((noteList as StockNoteRow[] | null) ?? []).map((n) => [n.ticker_code, n]))
-    const prevMap = Object.fromEntries(((prevHoldings as any[]) ?? []).map((h) => [h.ticker_code, h]))
+    const prevMap = Object.fromEntries(aggregateHoldings((prevHoldings as any[]) ?? []).map((h) => [h.ticker_code, h]))
 
     const cashBalance = latest.cash_balance ?? 0
 
@@ -82,16 +87,16 @@ Deno.serve(async (req) => {
     let totalDividend = 0
     let fundValuation = 0
 
-    const enriched = ((holdings as any[]) ?? []).map((h) => {
+    const enriched = holdings.map((h) => {
       const meta = metaMap[h.ticker_code]
       const isStock = isStockCode(h.ticker_code)
       const sectorName = meta?.sector33_name ?? (isStock ? '不明' : '投資信託')
-      const val = parseFloat(h.total_valuation)
+      const val = h.total_valuation
       sectorMap.set(sectorName, (sectorMap.get(sectorName) ?? 0) + val)
       totalValuation += val
       if (!isStock) fundValuation += val
       const annualDiv = meta?.annual_dividend_per_share != null
-        ? parseFloat(meta.annual_dividend_per_share) * parseFloat(h.total_quantity)
+        ? parseFloat(meta.annual_dividend_per_share) * h.total_quantity
         : 0
       if (annualDiv > 0) totalDividend += annualDiv
       const note = noteMap.get(h.ticker_code) ?? null
@@ -135,12 +140,14 @@ Deno.serve(async (req) => {
 
     // 保有銘柄
     sb += heading('保有銘柄・指標データ')
-    sb += '| 銘柄コード | 企業名 | セクター | 投資枠 | 整理対象 | 数量 | 評価額(円) | 損益率(%) | 前回損益率(%) | 年間配当額(円) | 支払い月 |\n'
-    sb += '|---|---|---|---|---|---|---|---|---|---|---|\n'
+    sb += '口座: 特定・一般は課税口座（売却損益は損益通算の対象）、NISA は非課税。複数口座で保有する銘柄は口座ごとの数量を併記。\n\n'
+    sb += '| 銘柄コード | 企業名 | セクター | 投資枠 | 整理対象 | 口座 | 数量 | 評価額(円) | 損益率(%) | 前回損益率(%) | 年間配当額(円) | 支払い月 |\n'
+    sb += '|---|---|---|---|---|---|---|---|---|---|---|---|\n'
     for (const { h, meta, sectorName, annualDiv, note } of enriched) {
       sb += `| ${h.ticker_code} | ${meta?.company_name ?? '-'} | ${sectorName} | `
       sb += `${formatBucket(note?.bucket ?? null, note?.theme_name ?? null) ?? UNCLASSIFIED_LABEL} | `
       sb += `${note?.status === 'cleanup' ? '○' : '-'} | `
+      sb += `${formatAccounts(h.accounts)} | `
       sb += `${h.total_quantity} | ${JPY.format(h.total_valuation)} | `
       sb += `${h.total_profit_loss_pct} | `
       sb += `${prevMap[h.ticker_code]?.total_profit_loss_pct ?? '新規'} | `
@@ -196,15 +203,16 @@ Deno.serve(async (req) => {
       let valSum = 0
       let divSum = 0
       sb += heading('整理対象銘柄（整理する方針を決定済み）')
-      sb += '| 銘柄コード | 企業名 | 投資枠 | 評価額(円) | 損益(円) | 損益率(%) | 年間配当額(円) | 整理対象にした日 |\n'
-      sb += '|---|---|---|---|---|---|---|---|\n'
+      sb += '| 銘柄コード | 企業名 | 投資枠 | 口座 | 評価額(円) | 損益(円) | 損益率(%) | 年間配当額(円) | 整理対象にした日 |\n'
+      sb += '|---|---|---|---|---|---|---|---|---|\n'
       for (const { h, meta, annualDiv, val, note } of cleanupEntries) {
-        const pl = parseFloat(h.total_profit_loss)
+        const pl = h.total_profit_loss
         plSum += pl
         valSum += val
         divSum += annualDiv
         sb += `| ${h.ticker_code} | ${meta?.company_name ?? '-'} | `
         sb += `${formatBucket(note?.bucket ?? null, note?.theme_name ?? null) ?? UNCLASSIFIED_LABEL} | `
+        sb += `${formatAccounts(h.accounts, { withProfitLoss: true })} | `
         sb += `${JPY.format(Math.round(val))} | ${fmtPl(Math.round(pl))} | ${h.total_profit_loss_pct} | `
         sb += `${annualDiv > 0 ? JPY.format(Math.round(annualDiv)) : '-'} | ${note?.status_set_at?.slice(0, 10) ?? '-'} |\n`
       }
@@ -218,7 +226,7 @@ Deno.serve(async (req) => {
     if (!previous) {
       sb += '（初回スナップショットのため差分なし）\n\n'
     } else {
-      const currentCodes = new Set(((holdings as any[]) ?? []).map((h) => h.ticker_code))
+      const currentCodes = new Set(holdings.map((h) => h.ticker_code))
       const prevCodes = new Set(Object.keys(prevMap))
       const added = [...currentCodes].filter((c) => !prevCodes.has(c))
       const removed = [...prevCodes].filter((c) => !currentCodes.has(c))

@@ -1,5 +1,10 @@
+import { accountFromSectionTitle, type Account } from './account.ts'
+
+// 保有証券 CSV の1レコード = 1銘柄×1口座（同じ口座内の複数行は合算済み）。
+// 銘柄ごとの合算は読み出し時に行う（holdings-aggregate.ts）。
 export interface HoldingRecord {
   tickerCode: string
+  account: Account
   totalQuantity: number
   weightedAvgPurchasePrice: number
   currentPrice: number
@@ -15,6 +20,8 @@ const COL_PURCHASE_PRICE = '取得単価'
 const COL_REFERENCE_PRICE = '参考単価'
 const COL_CREDIT_PRICE = '建単価'
 const COL_FUND_NAME = 'ファンド名'
+// 口座セクションの見出し（例: 株式（現物/特定預り）、投資信託（金額/NISA預り（つみたて投資枠）））
+const SECTION_TITLE = /^(株式|投資信託)[（(]/
 
 type SectionType = 'STOCK' | 'FUND' | 'UNKNOWN'
 
@@ -74,7 +81,7 @@ function mapRow(headers: string[], fields: string[]): Record<string, string> {
   return result
 }
 
-function aggregateTicker(tickerCode: string, rows: RawRow[]): HoldingRecord {
+function aggregateTicker(tickerCode: string, account: Account, rows: RawRow[]): HoldingRecord {
   let totalQuantity = 0
   let totalCost = 0
   let totalValuation = 0
@@ -100,6 +107,7 @@ function aggregateTicker(tickerCode: string, rows: RawRow[]): HoldingRecord {
 
   return {
     tickerCode,
+    account,
     totalQuantity: parseFloat(totalQuantity.toFixed(4)),
     weightedAvgPurchasePrice: parseFloat(weightedAvg.toFixed(4)),
     currentPrice,
@@ -113,10 +121,22 @@ function aggregateTicker(tickerCode: string, rows: RawRow[]): HoldingRecord {
 
 export function parseCsv(text: string): HoldingRecord[] {
   const lines = text.split(/\r?\n/)
-  const grouped = new Map<string, RawRow[]>()
+  // キー: 口座 + 銘柄。同じ口座内の複数行（買付日別など）だけを合算する
+  const grouped = new Map<string, { tickerCode: string; account: Account; rows: RawRow[] }>()
   let currentHeaders: string[] = []
   let priceColumn: string | null = null
   let sectionType: SectionType = 'UNKNOWN'
+  let currentAccount: Account | null = null
+
+  const pushRow = (tickerCode: string, row: RawRow) => {
+    if (!currentAccount) {
+      throw new Error(`口座セクションの見出しより前に保有データがあります（${tickerCode}）`)
+    }
+    const key = `${currentAccount}\u0000${tickerCode}`
+    const g = grouped.get(key) ?? { tickerCode, account: currentAccount, rows: [] }
+    g.rows.push(row)
+    grouped.set(key, g)
+  }
 
   for (const line of lines) {
     const trimmed = line.trim()
@@ -125,6 +145,19 @@ export function parseCsv(text: string): HoldingRecord[] {
     if (fields.length === 0) continue
     const firstField = fields[0]
 
+    // 「…合計」「総合計」の集計ブロックは保有データではない
+    if (firstField.endsWith('合計')) {
+      sectionType = 'UNKNOWN'
+      currentHeaders = []
+      continue
+    }
+    if (SECTION_TITLE.test(firstField)) {
+      currentAccount = accountFromSectionTitle(firstField)
+      if (!currentAccount) throw new Error(`未対応の口座区分です: ${firstField}`)
+      sectionType = 'UNKNOWN'
+      currentHeaders = []
+      continue
+    }
     if (firstField === COL_FUND_NAME) {
       currentHeaders = fields
       priceColumn = resolvePriceColumn(fields)
@@ -145,8 +178,7 @@ export function parseCsv(text: string): HoldingRecord[] {
       const rowMap = mapRow(currentHeaders, fields)
       const priceStr = rowMap[priceColumn]
       if (!priceStr) continue
-      const rows = grouped.get(tickerCode) ?? []
-      rows.push({
+      pushRow(tickerCode, {
         quantity: rowMap['数量'] ?? '0',
         purchasePrice: priceStr,
         currentPrice: rowMap['現在値'] ?? '0',
@@ -155,14 +187,12 @@ export function parseCsv(text: string): HoldingRecord[] {
         profitLoss: rowMap['損益'] ?? '0',
         valuation: rowMap['評価額'] ?? '0',
       })
-      grouped.set(tickerCode, rows)
     } else if (sectionType === 'FUND') {
       if (fields.length < 10 || !firstField || /^\d/.test(firstField) || !priceColumn) continue
       const rowMap = mapRow(currentHeaders, fields)
       const priceStr = rowMap[priceColumn]
       if (!priceStr) continue
-      const rows = grouped.get(firstField) ?? []
-      rows.push({
+      pushRow(firstField, {
         quantity: rowMap['数量'] ?? '0',
         purchasePrice: priceStr,
         currentPrice: rowMap['現在値'] ?? '0',
@@ -171,10 +201,9 @@ export function parseCsv(text: string): HoldingRecord[] {
         profitLoss: rowMap['損益'] ?? '0',
         valuation: rowMap['評価額'] ?? '0',
       })
-      grouped.set(firstField, rows)
     }
   }
 
   if (grouped.size === 0) throw new Error('No valid stock holding data found in CSV file.')
-  return Array.from(grouped.entries()).map(([code, rows]) => aggregateTicker(code, rows))
+  return Array.from(grouped.values()).map((g) => aggregateTicker(g.tickerCode, g.account, g.rows))
 }

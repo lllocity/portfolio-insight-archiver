@@ -30,6 +30,18 @@ export interface EnrichedHolding {
   themeName: string | null
   estimatedAnnualDividend: string | null
   dividendMonths: string | null
+  /** 口座ごとの内訳（1口座なら1件） */
+  accounts: AccountPart[]
+}
+
+// holdings.account 列の値（定義・表示名は lib/account.ts）
+export type Account = 'tokutei' | 'ippan' | 'nisa_growth' | 'nisa_tsumitate'
+
+export interface AccountPart {
+  /** null = 口座不明（口座区分を保存する前に取り込んだスナップショット） */
+  account: Account | null
+  quantity: string
+  valuation: string
 }
 
 // stock_notes テーブルの status / bucket 列の値（定義・表示名は lib/stockNotes.ts）
